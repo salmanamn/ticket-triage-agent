@@ -196,7 +196,7 @@ jobs:
           helm lint deploy/chart/ticket-triage -f deploy/chart/ci-values-azure.yaml
           helm template triage deploy/chart/ticket-triage -n triage -f deploy/chart/ci-values-azure.yaml > azure.yaml
           for kind in SecretProviderClass CiliumNetworkPolicy; do grep -q "^kind: $kind" azure.yaml || { echo "no $kind"; exit 1; }; done
-          ! grep -q '^kind: ServiceAccount' azure.yaml
+          if grep -q '^kind: ServiceAccount' azure.yaml; then echo "rendered a ServiceAccount"; exit 1; fi
           grep -c '^kind:' azure.yaml
       - name: No digest, no render (a cluster runs what CI built, D30)
         run: |
