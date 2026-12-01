@@ -1,0 +1,73 @@
+{{- if .Values.lab.mailpit.enabled }}
+{{- /*
+Mailpit as a pod (D32): on AKS no laptop runs it, so the notify function's SMTP goes to this pod and the checks read
+its API through kubectl port-forward. From the cluster's registry by digest; read-only root, its database in /tmp.
+*/ -}}
+{{- $image := required "lab.mailpit.image is required (repository@sha256:...)" .Values.lab.mailpit.image }}
+{{- if not (regexMatch "@sha256:[0-9a-f]{64}$" $image) }}
+{{- fail (printf "lab.mailpit.image must be pinned by digest, got %q" $image) }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-lab-mailpit
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ticket-triage.labels" . | nindent 4 }}
+    app.kubernetes.io/component: lab-mailpit
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "ticket-triage.selector" (dict "root" . "component" "lab-mailpit") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ticket-triage.labels" . | nindent 8 }}
+        app.kubernetes.io/component: lab-mailpit
+    spec:
+      {{- include "ticket-triage.podSecurity" . | nindent 6 }}
+      containers:
+        - name: mailpit
+          image: {{ $image }}
+          imagePullPolicy: IfNotPresent
+          args: ["--smtp", "0.0.0.0:1025", "--listen", "0.0.0.0:8025"]
+          ports:
+            - name: smtp
+              containerPort: 1025
+            - name: http
+              containerPort: 8025
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+          securityContext:
+            {{- include "ticket-triage.containerSecurity" . | nindent 12 }}
+            readOnlyRootFilesystem: true
+          resources:
+            {{- toYaml .Values.lab.mailpit.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-lab-mailpit
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ticket-triage.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "ticket-triage.selector" (dict "root" . "component" "lab-mailpit") | nindent 4 }}
+  ports:
+    - name: smtp
+      port: 1025
+      targetPort: smtp
+    - name: http
+      port: 8025
+      targetPort: http
+{{- end }}

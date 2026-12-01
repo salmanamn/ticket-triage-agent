@@ -190,6 +190,14 @@ jobs:
         run: |
           set -o pipefail
           helm template triage deploy/chart/ticket-triage -n triage -f deploy/chart/ci-values.yaml | grep -c '^kind:'
+      - name: Azure mode renders (workload identity, Key Vault CSI, Service Bus scaler, Mailpit, FQDN; D32)
+        run: |
+          set -o pipefail
+          helm lint deploy/chart/ticket-triage -f deploy/chart/ci-values-azure.yaml
+          helm template triage deploy/chart/ticket-triage -n triage -f deploy/chart/ci-values-azure.yaml > azure.yaml
+          for kind in SecretProviderClass CiliumNetworkPolicy; do grep -q "^kind: $kind" azure.yaml || { echo "no $kind"; exit 1; }; done
+          ! grep -q '^kind: ServiceAccount' azure.yaml
+          grep -c '^kind:' azure.yaml
       - name: No digest, no render (a cluster runs what CI built, D30)
         run: |
           if helm template triage deploy/chart/ticket-triage -n triage > /dev/null 2> err.txt; then

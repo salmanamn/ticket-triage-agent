@@ -17,6 +17,9 @@ spec:
       labels:
         {{- include "ticket-triage.labels" . | nindent 8 }}
         app.kubernetes.io/component: http
+        {{- if .Values.azure.enabled }}
+        azure.workload.identity/use: "true" # the AKS webhook injects the identity's token file and env (D32)
+        {{- end }}
       annotations:
         checksum/settings: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:

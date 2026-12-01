@@ -34,6 +34,30 @@ worker:
     requests: { cpu: 100m, memory: 256Mi }
     limits: { memory: 768Mi }
 
+# The Functions hosts' root filesystem is read-only; /tmp is the only writable path (an emptyDir). The platform's
+# M7 probe ran both hosts that way on minikube and the host wrote nothing else (D32).
+tmp:
+  sizeLimit: 256Mi
+
+# Azure mode (AKS, the platform's M7): the Functions pods run as the service account the platform creates and
+# annotates with the tenant's managed identity; the AKS webhook injects the token file and AZURE_* env, and every
+# Azure SDK and the host's own connections authenticate with it (no keys, D32).
+azure:
+  enabled: false
+  serviceAccount: "" # required with azure.enabled: the platform's (triage), never created by this chart
+  tenantId: "" # Entra tenant of the identity and the vault
+  clientId: "" # the tenant identity's client id (Key Vault CSI authenticates with it too)
+  # The host keys and the remaining secret settings come from this vault through the Secrets Store CSI driver:
+  # each file/key name maps to a vault secret named with . and _ as - (functions.submit_ticket.default ->
+  # functions-submit-ticket-default). The driver mounts the keys where the host reads them and syncs both
+  # Secrets (functionKeys.secretName, secretSettings.secretName) for env vars and the lab's stub.
+  keyVault:
+    name: ""
+    keyFiles: [] # every key file the host reads (the platform lists them: host.master, ...)
+  # Egress by name (Cilium, CiliumNetworkPolicy): Entra ID for the token exchange. The data services are reached
+  # through their private endpoints by address (network.egress).
+  fqdnHosts: [login.microsoftonline.com]
+
 # The worker is scaled by KEDA from the queue length.
 keda:
   minReplicas: 0
@@ -45,6 +69,12 @@ keda:
   # (the laptop: KEDA's Service Bus scaler can't read the emulator, D29).
   metricsApi:
     clusterTriggerAuthentication: triage-queue-depth
+  # Azure mode: KEDA's azure-servicebus scaler reads the queue itself, with KEDA's own workload identity through
+  # a ClusterTriggerAuthentication the platform owns (D32); replaces metricsApi when the namespace is set.
+  serviceBus:
+    namespace: "" # the Service Bus namespace's name (not the host name)
+    queueName: tickets
+    clusterTriggerAuthentication: ""
 
 # Network policies the tenant needs on top of the platform's default deny (DNS is the platform's).
 network:
@@ -56,6 +86,17 @@ network:
 # Lab tools for a laptop cluster: the fake LLM and the Event Grid stub, both from this image (/opt/triage-lab).
 lab:
   enabled: false
+  # Which lab tools run with lab.enabled: the fake LLM and the Event Grid stub (AKS: the stub only, the model is
+  # Azure OpenAI).
+  tools: [llm, eventgrid]
   resources:
     requests: { cpu: 10m, memory: 32Mi }
     limits: { memory: 96Mi }
+  # Mailpit as a pod (AKS, where no laptop runs it): SMTP 1025 for the notify function, its API on 8025 for the
+  # checks through port-forward. The image by digest from the cluster's registry (repository@sha256:...).
+  mailpit:
+    enabled: false
+    image: ""
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits: { memory: 128Mi }

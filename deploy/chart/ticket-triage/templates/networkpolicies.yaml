@@ -1,9 +1,13 @@
 {{- /*
 The tenant's own allow rules, on top of the platform's default deny and DNS (D30). Peers are this namespace's pods,
 the namespaces the platform lists for ingress (KEDA), and the platform's ranges for this tenant on egress: the
-platform's rule platform-tenant-network-policy judges every one of them.
+platform's rule platform-tenant-network-policy judges every one of them. In Azure mode (D32) the Functions pods also
+reach Entra ID by name (a CiliumNetworkPolicy, judged by the platform's FQDN rule) for the identity's token.
 */ -}}
-{{- if or .Values.lab.enabled .Values.network.ingressFromNamespaces }}
+{{- $llm := and .Values.lab.enabled (has "llm" .Values.lab.tools) }}
+{{- $stub := and .Values.lab.enabled (has "eventgrid" .Values.lab.tools) }}
+{{- $mailpit := .Values.lab.mailpit.enabled }}
+{{- if or $stub .Values.network.ingressFromNamespaces }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -18,7 +22,7 @@ spec:
   policyTypes: [Ingress]
   ingress:
     - from:
-        {{- if .Values.lab.enabled }}
+        {{- if $stub }}
         - podSelector:
             matchLabels:
               {{- include "ticket-triage.selector" (dict "root" . "component" "lab-eventgrid") | nindent 14 }}
@@ -60,13 +64,15 @@ spec:
         - { protocol: TCP, port: {{ . }} }
         {{- end }}
     {{- end }}
-    {{- if .Values.lab.enabled }}
+    {{- if $llm }}
     - to:
         - podSelector:
             matchLabels:
               {{- include "ticket-triage.selector" (dict "root" . "component" "lab-llm") | nindent 14 }}
       ports:
         - { protocol: TCP, port: 11434 }
+    {{- end }}
+    {{- if $stub }}
     - to:
         - podSelector:
             matchLabels:
@@ -74,7 +80,15 @@ spec:
       ports:
         - { protocol: TCP, port: 6100 }
     {{- end }}
-{{- if .Values.lab.enabled }}
+    {{- if $mailpit }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "ticket-triage.selector" (dict "root" . "component" "lab-mailpit") | nindent 14 }}
+      ports:
+        - { protocol: TCP, port: 1025 }
+    {{- end }}
+{{- if or $llm $stub $mailpit }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -89,7 +103,7 @@ spec:
       app.kubernetes.io/name: ticket-triage
       app.kubernetes.io/instance: {{ .Release.Name }}
     matchExpressions:
-      - { key: app.kubernetes.io/component, operator: In, values: [lab-llm, lab-eventgrid] }
+      - { key: app.kubernetes.io/component, operator: In, values: [lab-llm, lab-eventgrid, lab-mailpit] }
   policyTypes: [Ingress]
   ingress:
     - from:
@@ -102,6 +116,9 @@ spec:
       ports:
         - { protocol: TCP, port: 11434 }
         - { protocol: TCP, port: 6100 }
+        - { protocol: TCP, port: 1025 }
+{{- end }}
+{{- if $stub }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -122,4 +139,41 @@ spec:
               {{- include "ticket-triage.selector" (dict "root" . "component" "http") | nindent 14 }}
       ports:
         - { protocol: TCP, port: 8080 }
+{{- end }}
+{{- if .Values.azure.enabled }}
+---
+# Entra ID by name for the workload identity's token exchange (D32). The DNS rule lets Cilium's proxy see the
+# answers (toFQDNs learns the addresses from them); the platform's NetworkPolicy already allows DNS itself.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-functions-by-name
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "ticket-triage.labels" . | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: ticket-triage
+      app.kubernetes.io/instance: {{ .Release.Name }}
+    matchExpressions:
+      - { key: app.kubernetes.io/component, operator: In, values: [http, worker] }
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            "k8s:io.kubernetes.pod.namespace": kube-system
+            "k8s:k8s-app": kube-dns
+      toPorts:
+        - ports:
+            - { port: "53", protocol: ANY }
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        {{- range .Values.azure.fqdnHosts }}
+        - matchName: {{ . | quote }}
+        {{- end }}
+      toPorts:
+        - ports:
+            - { port: "443", protocol: TCP }
 {{- end }}
