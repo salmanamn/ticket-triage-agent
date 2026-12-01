@@ -1,0 +1,38 @@
+# CI only (the chart job): Azure mode rendered with made-up values (D32). The platform repo fills the real ones
+# from the stack at deploy time.
+image:
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+functions:
+  http: [submit_ticket, health, notify_ticket]
+settings:
+  TICKETS_QUEUE: tickets
+secretSettings:
+  keys: [EVENTGRID_TOPIC_KEY]
+azure:
+  enabled: true
+  serviceAccount: triage
+  tenantId: 00000000-0000-0000-0000-000000000000
+  clientId: 11111111-1111-1111-1111-111111111111
+  keyVault:
+    name: kv-tria-example
+    keyFiles:
+      [
+        host.master,
+        host.function.default,
+        host.systemKey.eventgrid_extension,
+        functions.submit_ticket.default,
+      ]
+keda:
+  serviceBus:
+    namespace: sb-example
+    clusterTriggerAuthentication: triage-servicebus
+network:
+  egress:
+    - cidr: 192.0.2.0/26 # TEST-NET-1: never routed
+      ports: [443, 5671, 5672]
+lab:
+  enabled: true
+  tools: [eventgrid]
+  mailpit:
+    enabled: true
+    image: example.azurecr.io/mailpit@sha256:0000000000000000000000000000000000000000000000000000000000000000

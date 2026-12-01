@@ -5,7 +5,7 @@ pods from the same image (/opt/triage-lab). The stub calls the notify webhook wi
 system key, read from the function keys Secret, and never logs it.
 */ -}}
 {{- $root := . }}
-{{- range $tool := list "llm" "eventgrid" }}
+{{- range $tool := .Values.lab.tools }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:

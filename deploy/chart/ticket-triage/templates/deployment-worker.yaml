@@ -16,6 +16,9 @@ spec:
       labels:
         {{- include "ticket-triage.labels" . | nindent 8 }}
         app.kubernetes.io/component: worker
+        {{- if .Values.azure.enabled }}
+        azure.workload.identity/use: "true" # the AKS webhook injects the identity's token file and env (D32)
+        {{- end }}
       annotations:
         checksum/settings: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
@@ -38,6 +41,18 @@ spec:
   pollingInterval: {{ .Values.keda.pollingInterval }}
   cooldownPeriod: {{ .Values.keda.cooldownPeriod }}
   triggers:
+    {{- if .Values.keda.serviceBus.namespace }}
+    # Azure mode (D32): KEDA reads the queue's length with its own workload identity
+    - type: azure-servicebus
+      metadata:
+        namespace: {{ .Values.keda.serviceBus.namespace | quote }}
+        queueName: {{ .Values.keda.serviceBus.queueName | quote }}
+        messageCount: {{ .Values.keda.messagesPerReplica | quote }}
+        activationMessageCount: "0"
+      authenticationRef:
+        kind: ClusterTriggerAuthentication
+        name: {{ required "keda.serviceBus.clusterTriggerAuthentication is required with keda.serviceBus.namespace" .Values.keda.serviceBus.clusterTriggerAuthentication }}
+    {{- else }}
     - type: metrics-api
       metricType: AverageValue
       metadata:
@@ -51,3 +66,4 @@ spec:
       authenticationRef:
         kind: ClusterTriggerAuthentication
         name: {{ .Values.keda.metricsApi.clusterTriggerAuthentication }}
+    {{- end }}

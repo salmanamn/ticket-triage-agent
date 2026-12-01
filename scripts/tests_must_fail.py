@@ -109,6 +109,20 @@ MUTATIONS = [
         "tests/unit/test_chart.py",
     ),
     Mutation(
+        "chart-writable-root",
+        "deploy/chart/ticket-triage/templates/_helpers.tpl",
+        "      readOnlyRootFilesystem: true\n    resources:\n      {{- toYaml .resources | nindent 6 }}",
+        "    resources:\n      {{- toYaml .resources | nindent 6 }}",
+        "tests/unit/test_chart.py",
+    ),
+    Mutation(
+        "chart-mailpit-by-tag",
+        "deploy/chart/ticket-triage/templates/lab-mailpit.yaml",
+        '{{- if not (regexMatch "@sha256:[0-9a-f]{64}$" $image) }}',
+        "{{- if false }}",
+        "tests/unit/test_chart.py",
+    ),
+    Mutation(
         "fraud-floor-removed",
         "src/triage/agent.py",
         'if fraud and PRIORITIES.index(decision.priority) < PRIORITIES.index("high"):',
