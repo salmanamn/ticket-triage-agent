@@ -92,4 +92,5 @@ Kubernetes, as the first tenant of [secure-ai-platform](https://github.com/salma
 - Dead-lettered events and messages are kept, not replayed automatically.
 - `scripts/fix-host-storage.sh` works around an azurerm provider bug on Flex Consumption apps (decision D23).
 
-Every design choice with its reason: [docs/decisions.md](docs/decisions.md).
+Every design choice with its reason: [docs/decisions.md](docs/decisions.md). The story in one page:
+[docs/case-study.md](docs/case-study.md).
